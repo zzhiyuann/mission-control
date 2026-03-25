@@ -1,0 +1,11 @@
+.DS_Store
+*.swp
+*.swo
+*~
+.env
+node_modules/
+.claude/
+.agent-memory
+.agent-memory-index.md
+HANDOFF.md
+HANDOFF_TEMPLATE.md

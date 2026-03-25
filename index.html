@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mission Control — AI Agent Command Center</title>
+<meta name="description" content="Real-time command center for AI agent teams. Monitor activity, token usage, and task distribution across your AgentOS fleet.">
+<meta property="og:title" content="Mission Control — AI Agent Command Center">
+<meta property="og:description" content="Real-time command center for AI agent teams powered by AgentOS.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='none' stroke='%2322d3ee' stroke-width='3'/><circle cx='50' cy='50' r='25' fill='none' stroke='%2322d3ee' stroke-width='2'/><circle cx='50' cy='50' r='5' fill='%2322d3ee'/><line x1='50' y1='5' x2='50' y2='25' stroke='%2322d3ee' stroke-width='2'/><line x1='50' y1='75' x2='50' y2='95' stroke='%2322d3ee' stroke-width='2'/><line x1='5' y1='50' x2='25' y2='50' stroke='%2322d3ee' stroke-width='2'/><line x1='75' y1='50' x2='95' y2='50' stroke='%2322d3ee' stroke-width='2'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #06060e;
+  --card-bg: rgba(255,255,255,0.03);
+  --card-border: rgba(255,255,255,0.06);
+  --card-radius: 16px;
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #475569;
+  --accent: #22d3ee;
+  --cpo: #818cf8;
+  --cto: #22d3ee;
+  --coo: #fbbf24;
+  --le: #34d399;
+  --rl: #a78bfa;
+  --qa: #fb7185;
+  --spacing-sm: 16px;
+  --spacing-md: 24px;
+  --spacing-lg: 32px;
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--bg);
+  color: var(--text-primary);
+  min-height: 100vh;
+  overflow-x: hidden;
+  background-image: radial-gradient(ellipse at 50% 30%, rgba(34,211,238,0.04) 0%, rgba(129,140,248,0.02) 40%, transparent 70%);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+
+.container { max-width: 1400px; margin: 0 auto; padding: 0 var(--spacing-md); }
+
+/* ===== HEADER ===== */
+.header {
+  padding: var(--spacing-md) 0;
+  position: relative;
+}
+.header-inner {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--spacing-sm);
+}
+.header-left { display: flex; align-items: center; gap: 12px; }
+.header-logo svg { width: 36px; height: 36px; }
+.header-title {
+  font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #e2e8f0, var(--accent));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.header-badge {
+  font-size: 0.65rem; font-weight: 600; padding: 2px 8px;
+  background: rgba(34,211,238,0.12); color: var(--accent);
+  border-radius: 999px; border: 1px solid rgba(34,211,238,0.2);
+  font-family: 'JetBrains Mono', monospace;
+}
+.header-center { color: var(--text-muted); font-size: 0.85rem; font-weight: 400; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.live-clock {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.95rem;
+  color: var(--text-secondary); font-weight: 500;
+}
+.online-badge {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 0.75rem; font-weight: 600; color: #34d399;
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+.online-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #34d399;
+  animation: pulse-green 2s ease-in-out infinite;
+}
+.header-gradient {
+  height: 1px; margin-top: var(--spacing-md);
+  background: linear-gradient(90deg, var(--accent), var(--cpo), var(--qa));
+  opacity: 0.5;
+}
+
+/* ===== CARD BASE ===== */
+.card {
+  background: var(--card-bg);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--card-border);
+  border-radius: var(--card-radius);
+  padding: var(--spacing-md);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.3), 0 0 0 1px rgba(255,255,255,0.05);
+}
+.card-title {
+  font-size: 0.8rem; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: var(--spacing-sm);
+  display: flex; align-items: center; gap: 8px;
+}
+
+/* ===== METRIC CARDS ===== */
+.metrics-row {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: var(--spacing-sm); margin: var(--spacing-md) 0;
+}
+.metric-card { text-align: center; padding: var(--spacing-md) var(--spacing-sm); position: relative; overflow: hidden; }
+.metric-card::before {
+  content: ''; position: absolute; inset: 0; border-radius: var(--card-radius);
+  opacity: 0; transition: opacity 0.3s ease;
+}
+.metric-card:hover::before { opacity: 1; }
+.metric-card[data-accent="green"]::before { background: radial-gradient(circle at 50% 80%, rgba(52,211,153,0.06), transparent 70%); }
+.metric-card[data-accent="cyan"]::before { background: radial-gradient(circle at 50% 80%, rgba(34,211,238,0.06), transparent 70%); }
+.metric-card[data-accent="purple"]::before { background: radial-gradient(circle at 50% 80%, rgba(167,139,250,0.06), transparent 70%); }
+.metric-card[data-accent="amber"]::before { background: radial-gradient(circle at 50% 80%, rgba(251,191,36,0.06), transparent 70%); }
+.metric-icon { font-size: 1.6rem; margin-bottom: 8px; }
+.metric-value {
+  font-family: 'JetBrains Mono', monospace; font-size: 2.2rem;
+  font-weight: 700; line-height: 1; margin-bottom: 6px;
+}
+.metric-card[data-accent="green"] .metric-value { color: #34d399; }
+.metric-card[data-accent="cyan"] .metric-value { color: var(--accent); }
+.metric-card[data-accent="purple"] .metric-value { color: #a78bfa; }
+.metric-card[data-accent="amber"] .metric-value { color: #fbbf24; }
+.metric-label { font-size: 0.8rem; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* ===== MAIN ROW ===== */
+.main-row {
+  display: grid; grid-template-columns: 3fr 2fr;
+  gap: var(--spacing-sm); margin-bottom: var(--spacing-sm);
+}
+
+/* Activity Feed */
+.activity-feed { max-height: 440px; overflow-y: auto; }
+.feed-dot-live {
+  width: 8px; height: 8px; border-radius: 50%; background: #34d399;
+  animation: pulse-green 2s ease-in-out infinite; display: inline-block;
+}
+.feed-item {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.04);
+  animation: fadeSlideIn 0.4s ease-out both;
+}
+.feed-item:last-child { border-bottom: none; }
+.feed-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+.feed-content { flex: 1; min-width: 0; }
+.feed-agent { font-weight: 600; font-size: 0.85rem; }
+.feed-action { color: var(--text-secondary); font-size: 0.82rem; margin-top: 2px; line-height: 1.4; }
+.feed-time {
+  font-family: 'JetBrains Mono', monospace; font-size: 0.7rem;
+  color: var(--text-muted); flex-shrink: 0; margin-top: 4px;
+}
+
+/* Donut Chart Card */
+.donut-card { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.donut-wrap { position: relative; width: 220px; height: 220px; margin: 0 auto; }
+.donut-center {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  text-align: center;
+}
+.donut-total {
+  font-family: 'JetBrains Mono', monospace; font-size: 2rem;
+  font-weight: 700; color: var(--text-primary);
+}
+.donut-total-label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.donut-legend {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px;
+  margin-top: var(--spacing-sm); width: 100%;
+}
+.legend-item { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--text-secondary); }
+.legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.legend-count { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: var(--text-primary); margin-left: auto; }
+
+/* ===== AGENT GRID ===== */
+.agent-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-sm); margin-bottom: var(--spacing-sm);
+}
+.agent-card { padding: 0; overflow: hidden; }
+.agent-bar { height: 3px; }
+.agent-body { padding: var(--spacing-md); }
+.agent-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.agent-avatar {
+  width: 42px; height: 42px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 0.85rem; color: #06060e; flex-shrink: 0;
+}
+.agent-info { min-width: 0; }
+.agent-name { font-weight: 600; font-size: 0.95rem; display: flex; align-items: center; gap: 8px; }
+.agent-role { font-size: 0.75rem; color: var(--text-muted); margin-top: 1px; }
+.status-badge {
+  font-size: 0.6rem; font-weight: 600; padding: 2px 8px;
+  border-radius: 999px; text-transform: uppercase; letter-spacing: 0.06em;
+}
+.status-active {
+  background: rgba(52,211,153,0.12); color: #34d399; border: 1px solid rgba(52,211,153,0.2);
+  display: flex; align-items: center; gap: 4px;
+}
+.status-active::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; background: #34d399;
+  animation: pulse-green 2s ease-in-out infinite;
+}
+.status-idle {
+  background: rgba(71,85,105,0.2); color: var(--text-muted);
+  border: 1px solid rgba(71,85,105,0.3);
+}
+.agent-task {
+  font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 12px;
+  line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.agent-task-label { color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+.agent-stats {
+  display: flex; gap: 16px;
+  font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: var(--text-muted);
+}
+.agent-stat-val { color: var(--text-secondary); font-weight: 500; }
+.agent-sparkline { display: flex; align-items: flex-end; gap: 2px; height: 24px; margin-top: 12px; }
+.spark-bar { width: 6px; border-radius: 2px 2px 0 0; transition: height 0.3s ease; opacity: 0.6; }
+
+/* ===== TOKEN CHART ===== */
+.chart-row { margin-bottom: var(--spacing-sm); }
+.chart-canvas-wrap { position: relative; height: 280px; }
+
+/* ===== FOOTER ===== */
+.footer {
+  padding: var(--spacing-md) 0 var(--spacing-lg);
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: var(--spacing-sm);
+}
+.footer-gradient {
+  height: 1px; margin-bottom: var(--spacing-md);
+  background: linear-gradient(90deg, var(--accent), var(--cpo), var(--qa));
+  opacity: 0.3;
+}
+.footer-left { font-size: 0.8rem; color: var(--text-muted); }
+.footer-right { display: flex; gap: var(--spacing-md); }
+.footer-link {
+  font-size: 0.8rem; color: var(--text-secondary); text-decoration: none;
+  transition: color 0.2s ease;
+}
+.footer-link:hover { color: var(--accent); }
+
+/* ===== ANIMATIONS ===== */
+@keyframes pulse-green {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(52,211,153,0.4); }
+  50% { opacity: 0.7; box-shadow: 0 0 0 6px rgba(52,211,153,0); }
+}
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes countUp { from { opacity: 0.5; } to { opacity: 1; } }
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 1200px) {
+  .metrics-row { grid-template-columns: repeat(2, 1fr); }
+  .main-row { grid-template-columns: 1fr; }
+  .agent-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 768px) {
+  .metrics-row { grid-template-columns: 1fr; }
+  .main-row { grid-template-columns: 1fr; }
+  .agent-grid { grid-template-columns: 1fr; }
+  .header-inner { flex-direction: column; text-align: center; }
+  .header-center { order: 3; }
+  .footer { flex-direction: column; text-align: center; }
+  .metric-value { font-size: 1.8rem; }
+}
+</style>
+</head>
+<body>
+
+<!-- ===== HEADER ===== -->
+<div class="container">
+  <header class="header">
+    <div class="header-inner">
+      <div class="header-left">
+        <div class="header-logo">
+          <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="50" cy="50" r="44" stroke="#22d3ee" stroke-width="2.5" opacity="0.8"/>
+            <circle cx="50" cy="50" r="26" stroke="#22d3ee" stroke-width="1.8" opacity="0.5"/>
+            <circle cx="50" cy="50" r="6" fill="#22d3ee"/>
+            <line x1="50" y1="6" x2="50" y2="24" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+            <line x1="50" y1="76" x2="50" y2="94" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+            <line x1="6" y1="50" x2="24" y2="50" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+            <line x1="76" y1="50" x2="94" y2="50" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+            <line x1="18" y1="18" x2="30" y2="30" stroke="#22d3ee" stroke-width="1.5" stroke-linecap="round" opacity="0.3"/>
+            <line x1="70" y1="70" x2="82" y2="82" stroke="#22d3ee" stroke-width="1.5" stroke-linecap="round" opacity="0.3"/>
+          </svg>
+        </div>
+        <span class="header-title">Mission Control</span>
+        <span class="header-badge">v1.0</span>
+      </div>
+      <div class="header-center">RyanHub Agent Operating System</div>
+      <div class="header-right">
+        <span class="live-clock" id="liveClock">00:00:00</span>
+        <span class="online-badge"><span class="online-dot"></span> Online</span>
+      </div>
+    </div>
+    <div class="header-gradient"></div>
+  </header>
+
+  <!-- ===== METRIC CARDS ===== -->
+  <section class="metrics-row">
+    <div class="card metric-card" data-accent="green">
+      <div class="metric-icon">&#x1F916;</div>
+      <div class="metric-value" data-target="4" data-suffix=" / 6" id="metricAgents">0</div>
+      <div class="metric-label">Active Agents</div>
+    </div>
+    <div class="card metric-card" data-accent="cyan">
+      <div class="metric-icon">&#x1F3AF;</div>
+      <div class="metric-value" data-target="12" id="metricTasks">0</div>
+      <div class="metric-label">Tasks Today</div>
+    </div>
+    <div class="card metric-card" data-accent="purple">
+      <div class="metric-icon">&#x26A1;</div>
+      <div class="metric-value" data-target="2.4" data-prefix="" data-suffix="M" data-decimals="1" id="metricTokens">0</div>
+      <div class="metric-label">Tokens Used</div>
+    </div>
+    <div class="card metric-card" data-accent="amber">
+      <div class="metric-icon">&#x1F4B0;</div>
+      <div class="metric-value" data-target="18.70" data-prefix="$" data-decimals="2" id="metricCost">0</div>
+      <div class="metric-label">Est. Cost</div>
+    </div>
+  </section>
+
+  <!-- ===== MAIN ROW ===== -->
+  <section class="main-row">
+    <!-- Activity Feed -->
+    <div class="card">
+      <div class="card-title"><span class="feed-dot-live"></span> Live Activity</div>
+      <div class="activity-feed" id="activityFeed"></div>
+    </div>
+    <!-- Task Distribution -->
+    <div class="card donut-card">
+      <div class="card-title">Task Distribution</div>
+      <div class="donut-wrap">
+        <canvas id="donutChart"></canvas>
+        <div class="donut-center">
+          <div class="donut-total">71</div>
+          <div class="donut-total-label">Total</div>
+        </div>
+      </div>
+      <div class="donut-legend">
+        <div class="legend-item"><span class="legend-dot" style="background:#34d399"></span>Completed<span class="legend-count">47</span></div>
+        <div class="legend-item"><span class="legend-dot" style="background:#22d3ee"></span>In Progress<span class="legend-count">12</span></div>
+        <div class="legend-item"><span class="legend-dot" style="background:#fbbf24"></span>In Review<span class="legend-count">9</span></div>
+        <div class="legend-item"><span class="legend-dot" style="background:#fb7185"></span>Blocked<span class="legend-count">3</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== AGENT GRID ===== -->
+  <section class="agent-grid" id="agentGrid"></section>
+
+  <!-- ===== TOKEN CHART ===== -->
+  <section class="card chart-row">
+    <div class="card-title">Token Usage &mdash; Last 7 Days</div>
+    <div class="chart-canvas-wrap">
+      <canvas id="tokenChart"></canvas>
+    </div>
+  </section>
+
+  <!-- ===== FOOTER ===== -->
+  <div class="footer-gradient"></div>
+  <footer class="footer">
+    <div class="footer-left">Mission Control v1.0 &mdash; Powered by <strong>AgentOS</strong></div>
+    <div class="footer-right">
+      <a href="https://github.com/zzhiyuann/mission-control" class="footer-link" target="_blank" rel="noopener">GitHub</a>
+      <a href="#" class="footer-link">Documentation</a>
+      <a href="https://linear.app" class="footer-link" target="_blank" rel="noopener">Linear</a>
+    </div>
+  </footer>
+</div>
+
+<script>
+// ===== DATA =====
+const AGENTS = {
+  cpo:  { name: 'CPO', full: 'Chief Product Officer', color: '#818cf8', initials: 'CP', active: true, task: 'Product spec for Mission Control dashboard', sessions: 14, memories: 8, tasks: 23 },
+  cto:  { name: 'CTO', full: 'Chief Technology Officer', color: '#22d3ee', initials: 'CT', active: true, task: 'Architecture review: rate limit circuit breaker', sessions: 23, memories: 12, tasks: 31 },
+  coo:  { name: 'COO', full: 'Chief Operations Officer', color: '#fbbf24', initials: 'CO', active: false, task: null, sessions: 8, memories: 5, tasks: 15 },
+  le:   { name: 'Lead Engineer', full: 'Lead Engineer', color: '#34d399', initials: 'LE', active: true, task: 'Implement comment deduplication for Linear', sessions: 31, memories: 3, tasks: 42 },
+  rl:   { name: 'Research Lead', full: 'Research Lead', color: '#a78bfa', initials: 'RL', active: true, task: 'AskLess uncertainty model evaluation', sessions: 11, memories: 9, tasks: 18 },
+  qa:   { name: 'QA Engineer', full: 'QA Engineer', color: '#fb7185', initials: 'QA', active: false, task: null, sessions: 6, memories: 4, tasks: 12 }
+};
+
+const INITIAL_FEED = [
+  { agent: 'cpo', action: 'Started product spec for Mission Control dashboard', time: 1 },
+  { agent: 'cto', action: 'Dispatched Lead Engineer on RYA-55: queue lifecycle fix', time: 3 },
+  { agent: 'le',  action: 'Committed: implement comment deduplication', time: 8 },
+  { agent: 'rl',  action: 'Completed AskLess simulation engine evaluation', time: 12 },
+  { agent: 'cto', action: 'Reviewed PR #47: circuit breaker architecture', time: 18 },
+  { agent: 'cpo', action: 'Updated product roadmap with Q2 priorities', time: 24 },
+  { agent: 'qa',  action: 'Filed RYA-80: memory index inconsistency', time: 31 },
+  { agent: 'coo', action: 'Published daily ops report for 2026-03-24', time: 38 },
+  { agent: 'le',  action: 'Merged branch: feature/rate-limit-handler', time: 45 },
+  { agent: 'rl',  action: 'Started literature review for BIR paper', time: 52 },
+  { agent: 'cto', action: 'Architecture decision: adopt adapter pattern for runners', time: 60 },
+  { agent: 'cpo', action: 'Completed UX audit of Linear communication quality', time: 68 },
+  { agent: 'le',  action: 'Fixed 3 failing tests in router module', time: 78 },
+  { agent: 'coo', action: 'Configured monitoring alerts for agent sessions', time: 120 },
+  { agent: 'qa',  action: 'Completed collaboration quality audit v2', time: 125 }
+];
+
+const LIVE_ACTIONS = [
+  { agent: 'cto', action: 'Deployed hotfix for session timeout handling' },
+  { agent: 'le',  action: 'Refactored adapter interface for runner pattern' },
+  { agent: 'cpo', action: 'Analyzed user feedback on agent communication quality' },
+  { agent: 'rl',  action: 'Computed feature importance scores for BIR evaluation' },
+  { agent: 'qa',  action: 'Opened RYA-83: flaky test in dispatch module' },
+  { agent: 'coo', action: 'Updated runbook for agent restart procedures' },
+  { agent: 'cto', action: 'Merged PR #48: memory persistence optimization' },
+  { agent: 'le',  action: 'Resolved merge conflict in queue handler' },
+  { agent: 'cpo', action: 'Drafted positioning doc for Cortex Cloud launch' },
+  { agent: 'rl',  action: 'Benchmarked XGBoost vs Random Forest for AskLess' },
+  { agent: 'le',  action: 'Added integration tests for Linear webhook handler' },
+  { agent: 'cto', action: 'Reviewed shared memory schema for cross-agent sync' },
+  { agent: 'qa',  action: 'Verified fix for duplicate HANDOFF posting bug' },
+  { agent: 'coo', action: 'Flagged budget overage: Lead Engineer at 142% daily allocation' },
+  { agent: 'cpo', action: 'Prioritized backlog items for sprint planning' },
+  { agent: 'rl',  action: 'Wrote abstract draft for IMWUT submission' },
+  { agent: 'le',  action: 'Optimized SQLite query for agent state lookup' },
+  { agent: 'cto', action: 'Evaluated Circuit Breaker pattern for rate limit cascade' },
+];
+
+// ===== LIVE CLOCK =====
+function updateClock() {
+  const now = new Date();
+  document.getElementById('liveClock').textContent =
+    now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// ===== COUNT-UP ANIMATION =====
+function animateCountUp(el, target, prefix, suffix, decimals, duration) {
+  const start = performance.now();
+  prefix = prefix || '';
+  suffix = suffix || '';
+  decimals = decimals || 0;
+
+  function update(now) {
+    const elapsed = now - start;
+    const progress = Math.min(elapsed / duration, 1);
+    const eased = 1 - Math.pow(1 - progress, 3); // ease-out cubic
+    const current = target * eased;
+    el.textContent = prefix + current.toFixed(decimals) + suffix;
+    if (progress < 1) requestAnimationFrame(update);
+  }
+  requestAnimationFrame(update);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  animateCountUp(document.getElementById('metricAgents'), 4, '', ' / 6', 0, 1500);
+  animateCountUp(document.getElementById('metricTasks'), 12, '', '', 0, 1500);
+  animateCountUp(document.getElementById('metricTokens'), 2.4, '', 'M', 1, 1500);
+  animateCountUp(document.getElementById('metricCost'), 18.70, '$', '', 2, 1500);
+});
+
+// ===== ACTIVITY FEED =====
+function formatTime(minutes) {
+  if (minutes < 60) return minutes + 'm ago';
+  const h = Math.floor(minutes / 60);
+  return h + 'h ago';
+}
+
+function renderFeedItem(item, index) {
+  const agent = AGENTS[item.agent];
+  const div = document.createElement('div');
+  div.className = 'feed-item';
+  div.style.animationDelay = (index * 0.04) + 's';
+  div.innerHTML = `
+    <span class="feed-dot" style="background:${agent.color}"></span>
+    <div class="feed-content">
+      <span class="feed-agent" style="color:${agent.color}">${agent.name}</span>
+      <div class="feed-action">${item.action}</div>
+    </div>
+    <span class="feed-time">${typeof item.time === 'number' ? formatTime(item.time) : item.time}</span>
+  `;
+  return div;
+}
+
+const feedEl = document.getElementById('activityFeed');
+INITIAL_FEED.forEach((item, i) => feedEl.appendChild(renderFeedItem(item, i)));
+
+// Simulated live updates every 8 seconds
+let liveIndex = 0;
+setInterval(() => {
+  const item = LIVE_ACTIONS[liveIndex % LIVE_ACTIONS.length];
+  liveIndex++;
+  const entry = { ...item, time: 'just now' };
+  const el = renderFeedItem(entry, 0);
+  el.style.animationDelay = '0s';
+  feedEl.insertBefore(el, feedEl.firstChild);
+  // Remove oldest if feed gets too long
+  if (feedEl.children.length > 20) feedEl.removeChild(feedEl.lastChild);
+  feedEl.scrollTop = 0;
+}, 8000);
+
+// ===== DONUT CHART =====
+const donutCtx = document.getElementById('donutChart').getContext('2d');
+new Chart(donutCtx, {
+  type: 'doughnut',
+  data: {
+    labels: ['Completed', 'In Progress', 'In Review', 'Blocked'],
+    datasets: [{
+      data: [47, 12, 9, 3],
+      backgroundColor: ['#34d399', '#22d3ee', '#fbbf24', '#fb7185'],
+      borderColor: 'transparent',
+      borderWidth: 0,
+      hoverBorderColor: 'rgba(255,255,255,0.2)',
+      hoverBorderWidth: 2
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: true,
+    cutout: '70%',
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: 'rgba(6,6,14,0.9)',
+        titleColor: '#e2e8f0',
+        bodyColor: '#94a3b8',
+        borderColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 1,
+        cornerRadius: 8,
+        padding: 12,
+        titleFont: { family: 'Inter', weight: '600' },
+        bodyFont: { family: 'JetBrains Mono' }
+      }
+    },
+    animation: { animateRotate: true, duration: 1000 }
+  }
+});
+
+// ===== AGENT GRID =====
+const agentGrid = document.getElementById('agentGrid');
+const sparkData = {
+  cpo: [3,5,4,7,6,8,5], cto: [6,8,5,9,7,10,8], coo: [2,3,1,4,2,1,3],
+  le:  [8,7,10,9,8,4,11], rl: [4,6,5,7,8,6,5], qa: [1,2,3,2,1,3,2]
+};
+
+Object.entries(AGENTS).forEach(([key, agent]) => {
+  const maxSpark = Math.max(...sparkData[key]);
+  const barsHTML = sparkData[key].map(v =>
+    `<div class="spark-bar" style="height:${(v / maxSpark) * 100}%;background:${agent.color}"></div>`
+  ).join('');
+
+  const card = document.createElement('div');
+  card.className = 'card agent-card';
+  card.innerHTML = `
+    <div class="agent-bar" style="background:${agent.color}"></div>
+    <div class="agent-body">
+      <div class="agent-header">
+        <div class="agent-avatar" style="background:${agent.color}">${agent.initials}</div>
+        <div class="agent-info">
+          <div class="agent-name">
+            ${agent.name}
+            <span class="status-badge ${agent.active ? 'status-active' : 'status-idle'}">${agent.active ? 'Active' : 'Idle'}</span>
+          </div>
+          <div class="agent-role">${agent.full}</div>
+        </div>
+      </div>
+      <div class="agent-task-label">Current Task</div>
+      <div class="agent-task">${agent.task || '&mdash;'}</div>
+      <div class="agent-stats">
+        <span><span class="agent-stat-val">${agent.sessions}</span> sessions</span>
+        <span><span class="agent-stat-val">${agent.memories}</span> memories</span>
+        <span><span class="agent-stat-val">${agent.tasks}</span> tasks</span>
+      </div>
+      <div class="agent-sparkline">${barsHTML}</div>
+    </div>
+  `;
+  agentGrid.appendChild(card);
+});
+
+// ===== TOKEN USAGE CHART =====
+const tokenCtx = document.getElementById('tokenChart').getContext('2d');
+const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const tokenData = {
+  CPO:            [80, 60, 100, 70, 90, 40, 110],
+  CTO:            [120, 180, 90, 150, 200, 60, 140],
+  'Lead Engineer': [150, 130, 200, 180, 160, 80, 190],
+  'Research Lead': [90, 110, 80, 130, 70, 120, 100],
+  COO:            [30, 40, 25, 35, 50, 15, 45],
+  'QA Engineer':  [20, 50, 30, 60, 40, 10, 55]
+};
+const tokenColors = {
+  CPO: '#818cf8', CTO: '#22d3ee', 'Lead Engineer': '#34d399',
+  'Research Lead': '#a78bfa', COO: '#fbbf24', 'QA Engineer': '#fb7185'
+};
+
+new Chart(tokenCtx, {
+  type: 'line',
+  data: {
+    labels: days,
+    datasets: Object.entries(tokenData).map(([name, data]) => ({
+      label: name,
+      data: data,
+      borderColor: tokenColors[name],
+      backgroundColor: tokenColors[name] + '18',
+      fill: true,
+      tension: 0.4,
+      borderWidth: 2,
+      pointRadius: 0,
+      pointHoverRadius: 5,
+      pointHoverBackgroundColor: tokenColors[name],
+      pointHoverBorderColor: '#fff',
+      pointHoverBorderWidth: 2
+    }))
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: {
+        position: 'top',
+        labels: {
+          color: '#94a3b8',
+          font: { family: 'Inter', size: 11 },
+          usePointStyle: true,
+          pointStyle: 'circle',
+          padding: 16
+        }
+      },
+      tooltip: {
+        backgroundColor: 'rgba(6,6,14,0.95)',
+        titleColor: '#e2e8f0',
+        bodyColor: '#94a3b8',
+        borderColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 1,
+        cornerRadius: 8,
+        padding: 12,
+        titleFont: { family: 'Inter', weight: '600' },
+        bodyFont: { family: 'JetBrains Mono', size: 12 },
+        callbacks: {
+          label: function(ctx) {
+            return ' ' + ctx.dataset.label + ': ' + ctx.parsed.y + 'K tokens';
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false },
+        ticks: { color: '#475569', font: { family: 'Inter', size: 12 } }
+      },
+      y: {
+        stacked: true,
+        grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false },
+        ticks: {
+          color: '#475569',
+          font: { family: 'JetBrains Mono', size: 11 },
+          callback: v => v + 'K'
+        },
+        beginAtZero: true
+      }
+    },
+    animation: { duration: 1000 }
+  }
+});
+</script>
+</body>
+</html>
